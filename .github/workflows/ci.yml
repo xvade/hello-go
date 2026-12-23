@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    # every push, including pushes to pull request branches
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: just setup
+      - run: just check
+
+  macos:
+    # pull requests, pushes to main and manual runs; real Apple Silicon
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    # Keep this label equal to the macOS version in /opt/carthage/TARGET.md.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: just setup
+      - run: just check
+      - run: just build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hello-go-macos-arm64
+          path: bin/hello-go
+          if-no-files-found: error
+
+  # Test VM on the human's Mac (only online while the laptop is awake). Enable when a
+  # project needs Xcode, launchd or a GUI session:
+  #
+  # mac-vm:
+  #   if: github.event_name == 'workflow_dispatch'
+  #   runs-on: [self-hosted, mac-vm]
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - run: mise install && just setup && just check
